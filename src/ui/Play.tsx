@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { blockedBy, eggsFor, heldBy, isWon, startState, step, twoEggLimit } from "../game/engine";
+import { blockedBy, eggsFor, heldBy, isWon, startState, twoEggLimit } from "../game/engine";
 import { boardKey, knownWay } from "../game/known";
 import type { Dir, GameState, Level } from "../game/types";
 import { buzz, sfx, unlockAudio } from "../sfx";
@@ -15,6 +15,7 @@ import type { Phase } from "./play/model";
 import { useBoardSize } from "./play/useBoardSize";
 import { useDemo } from "./play/useDemo";
 import { useDrag } from "./play/useDrag";
+import { stepOnce } from "./play/stepOnce";
 import { useNewPieces } from "./play/useNewPieces";
 import { newlyUnlocked } from "./rewards";
 import type { Reward, Tally } from "./rewards";
@@ -167,8 +168,6 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [phase, save]);
 
-  const { stageRef, cell } = useBoardSize(level);
-
   const commit = useCallback((next: GameState) => {
     gameRef.current = next;
     setGame(next);
@@ -178,7 +177,7 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
   const tryStep = useCallback(
     (hatchId: number, dir: Dir): boolean => {
       const before = gameRef.current;
-      const out = step(level, before, hatchId, dir);
+      const out = stepOnce(level, before, hatchId, dir);
       if (!out) return false;
       if (fresh.current && !replaying.current) {
         history.current.push(before);
@@ -194,7 +193,8 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
         const keys = new Set(added.map((a) => a.key));
         window.setTimeout(() => setDrops((d) => d.filter((x) => !keys.has(x.key))), DROP_MS);
         sfx.cluck(streak.current++);
-        buzz(12);
+        // A firmer tap when the hatch fills and shuts.
+        buzz(out.shut.length ? 24 : 12);
       } else {
         sfx.slide();
       }
@@ -276,7 +276,8 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
     [level],
   );
 
-  const { held, heldAt, hold, grab, dragTo, release, nudge } = useDrag({ level, gameRef, tryStep, refuse, fresh, bumped });
+  const { held, aim, hold, grab, dragTo, release, nudge } = useDrag({ level, gameRef, tryStep, refuse, fresh, bumped });
+  const { stageRef, cell } = useBoardSize(level, !!held);
 
   const undo = () => {
     const prev = history.current.pop();
@@ -564,7 +565,8 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
           demo={demo && game.moves === 0 && !held && phase === "playing" ? demo : null}
           seen={seen}
           locked={phase !== "playing"}
-          held={heldAt}
+          held={held}
+          aim={aim}
           onGrab={grab}
           onDrag={dragTo}
           onRelease={release}

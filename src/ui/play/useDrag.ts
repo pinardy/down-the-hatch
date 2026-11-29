@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
-import { moverOf, step } from "../../game/engine";
+import { moverOf } from "../../game/engine";
 import { DELTA } from "../../game/types";
 import type { Dir, GameState, Level } from "../../game/types";
 import { unlockAudio } from "../../sfx";
 import { COMMIT, easeSlack, stepsAt, TURN_MARGIN, turnsAt } from "./model";
-import type { Held } from "./model";
+import type { Aim, Held } from "./model";
+import { stepOnce } from "./stepOnce";
 
 interface Args {
   level: Level;
@@ -26,12 +27,23 @@ interface Args {
  * each square it crosses is a step through the rules.
  */
 export function useDrag({ level, gameRef, tryStep, refuse, fresh, bumped }: Args) {
-  const [held, setHeld] = useState<Held | null>(null);
+  // Which hatch is held is React's business (it is drawn differently); how far the finger has
+  // pulled it is not. That changes on every movement of the finger, and goes straight to the
+  // board through `aim`, with no render.
+  const [held, setHeld] = useState<{ id: number } | null>(null);
   const heldRef = useRef<Held | null>(null);
-  const hold = useCallback((next: Held | null) => {
-    heldRef.current = next;
-    setHeld(next);
-  }, []);
+  const aim = useRef<Aim>({ dx: 0, dy: 0, hatches: () => gameRef.current.hatches, moved: null }).current;
+  const hold = useCallback(
+    (next: Held | null) => {
+      const was = heldRef.current;
+      heldRef.current = next;
+      aim.dx = next?.track === "x" ? next.offset : 0;
+      aim.dy = next?.track === "y" ? next.offset : 0;
+      if (was?.id !== next?.id) setHeld(next && { id: next.id });
+      else aim.moved?.();
+    },
+    [aim],
+  );
 
   const grab = useCallback(
     (hatchId: number) => {
@@ -87,14 +99,14 @@ export function useDrag({ level, gameRef, tryStep, refuse, fresh, bumped }: Args
             const across = Math.abs(off - slack);
             // Turn the corner once the finger clearly means it.
             if (across > Math.abs(along) + TURN_MARGIN) {
-              if (Math.abs(along) > COMMIT && step(level, gameRef.current, hatchId, dirOn(track))) {
+              if (Math.abs(along) > COMMIT && stepOnce(level, gameRef.current, hatchId, dirOn(track))) {
                 // More than halfway to the next square: it goes there first, as it would if the
                 // finger lifted here (chickens and all), and turns the corner from there.
                 if (!stepFollows(dirOn(track))) return hold({ id: hatchId, track: null, offset: 0, slack: 0, done: true });
                 offset = along - Math.sign(along);
                 continue;
               }
-              if (turnsAt(along, step(level, gameRef.current, hatchId, dirOn(other)) !== null)) {
+              if (turnsAt(along, stepOnce(level, gameRef.current, hatchId, dirOn(other)) !== null)) {
                 track = other;
                 slack = along;
               }
@@ -104,7 +116,7 @@ export function useDrag({ level, gameRef, tryStep, refuse, fresh, bumped }: Args
         const axis = track ?? "y";
         const d = axis === "x" ? dx : dy;
         const dir = dirOn(axis);
-        const ahead = step(level, gameRef.current, hatchId, dir);
+        const ahead = stepOnce(level, gameRef.current, hatchId, dir);
         if (!ahead) {
           offset = 0;
           // Blocked this way. If the finger is also pulling sideways, slide along the obstacle.
@@ -155,12 +167,5 @@ export function useDrag({ level, gameRef, tryStep, refuse, fresh, bumped }: Args
     [tryStep, refuse],
   );
 
-  /** How far the finger wants the held hatch from its own square, for the board. */
-  const heldAt = held && {
-    id: held.id,
-    dx: held.track === "x" ? held.offset : 0,
-    dy: held.track === "y" ? held.offset : 0,
-  };
-
-  return { held, heldAt, hold, grab, dragTo, release, nudge };
+  return { held, aim, hold, grab, dragTo, release, nudge };
 }
