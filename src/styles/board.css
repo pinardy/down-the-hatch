@@ -402,13 +402,13 @@
 .chicken--dim {
   opacity: 0.5;
 }
-.chicken--wanted .chicken__art {
-  animation: perk 520ms ease-in-out infinite alternate;
+/* The chickens a held hatch can take perk up, once, and stay up. (They used to bob for as long
+   as it was held, which had the browser working out styles on every frame of the drag.) */
+.chicken__art {
+  transition: transform 180ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
-@keyframes perk {
-  to {
-    transform: translateY(-6%) scale(1.06);
-  }
+.chicken--wanted .chicken__art {
+  transform: translateY(-6%) scale(1.06);
 }
 
 /* A refused slide: the hatch leans the way it was pushed, and whatever stopped it shakes. */

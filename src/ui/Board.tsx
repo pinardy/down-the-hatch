@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
 import { doorShut, gatesOpen, hayNow, heldBy, mirrorOf, partnerOf, thawIn } from "../game/engine";
 import type { Blocker } from "../game/engine";
 import type { Chicken, Dir, GameState, Hatch, Level } from "../game/types";
 import { useGlide } from "./play/useGlide";
+import type { Aim } from "./play/model";
 import { ArrowArt, BaleArt, BurrowArt, ChainArt, ChickenArt, CrackArt, CrateArt, BeltArt, BladeArt, BombArt, BridgeArt, DoorArt, MagnetArt, FoxArt, GateArt, HandArt, HoleArt, KeyArt, LeverArt, LockArt, Mark, MirrorArt, MudArt, MysteryEggArt, PAINT, PaintArt, PlateArt, SlickArt, SnowArt, StartleArt, TiredArt, TurnArt } from "./art";
 
 export interface DropFx {
@@ -77,7 +78,9 @@ interface Props {
   seen: ReadonlySet<number>;
   locked: boolean;
   /** The hatch under the finger, and how far (in squares) it is drawn from its own square. */
-  held: { id: number; dx: number; dy: number } | null;
+  /** The hatch under the finger, and (outside React) how far the finger has pulled it. */
+  held: { id: number } | null;
+  aim?: Aim;
   /** A finger has come down on this hatch. */
   onGrab: (hatchId: number) => void;
   /** The finger now wants the hatch's top-left corner here, measured in squares. */
@@ -89,6 +92,9 @@ interface Props {
 }
 
 const KEYS: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+
+/** How long after a render the board may still be easing into place (the longest such animation, and some). */
+const SETTLE_MS = 600;
 
 const place = (x: number, y: number, w = 1, h = 1): CSSProperties => ({
   width: `calc(var(--cell) * ${w})`,
@@ -204,13 +210,48 @@ function HintRunner({ hint }: { hint: HintFx }) {
   );
 }
 
-export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen, locked, held, onGrab, onDrag, onRelease, onNudge }: Props) {
+export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen, locked, held, aim, onGrab, onDrag, onRelease, onNudge }: Props) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; pointer: number; offX: number; offY: number } | null>(null);
 
+  // Where the board is on the page. Asking on every movement of the finger makes the browser
+  // lay the page out again mid-drag, so the answer is kept. Only a render can move the board (a
+  // note appearing above it, say), or the window changing size; and for a moment after a render
+  // things may still be easing into place, so until that has passed it is asked every time.
+  const box = useRef<{ left: number; top: number } | null>(null);
+  const settled = useRef(0);
+  /** Where it was the last time it was asked. */
+  const lastBox = useRef<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    box.current = null;
+    settled.current = performance.now() + SETTLE_MS;
+  });
+  useEffect(() => {
+    const moved = () => (box.current = null);
+    window.addEventListener("resize", moved);
+    window.addEventListener("scroll", moved, true);
+    return () => {
+      window.removeEventListener("resize", moved);
+      window.removeEventListener("scroll", moved, true);
+    };
+  }, []);
   const squareUnder = (e: PointerEvent) => {
-    const box = fieldRef.current!.getBoundingClientRect();
-    return { x: (e.clientX - box.left) / cell, y: (e.clientY - box.top) / cell };
+    let at = box.current;
+    if (!at) {
+      const { left, top } = fieldRef.current!.getBoundingClientRect();
+      at = { left, top };
+      if (performance.now() > settled.current) box.current = at;
+      // The board has moved under the finger (the note below it changed length, say): the held
+      // hatch stays on its square, and goes on from there, as if it had been picked up here.
+      const d = drag.current;
+      const was = lastBox.current;
+      if (d && was) {
+        d.offX += (was.left - left) / cell;
+        d.offY += (was.top - top) / cell;
+      }
+      lastBox.current = at;
+    }
+    return { x: (e.clientX - at.left) / cell, y: (e.clientY - at.top) / cell };
   };
 
   // A drag can end without its button ever seeing the finger lift: when the hatch fills and
@@ -245,6 +286,7 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
     // Ignore a second finger while a hatch is being dragged.
     if (drag.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    box.current = lastBox.current = null;
     const p = squareUnder(e);
     drag.current = { id: hatch.id, pointer: e.pointerId, offX: p.x - hatch.x, offY: p.y - hatch.y };
     onGrab(hatch.id);
@@ -272,7 +314,7 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
   const heldHatch = held ? game.hatches.find((t) => t.id === held.id) : undefined;
   const heldPartner = heldHatch && (partnerOf(game, heldHatch) ?? mirrorOf(game, heldHatch));
   // The held hatch follows the finger on a spring, so it curves round a corner.
-  useGlide(fieldRef, held, heldPartner?.id, !!heldPartner && heldPartner.id === heldHatch?.mirror, game.hatches, (x, y) => place(x, y).transform as string);
+  useGlide(fieldRef, heldHatch?.id, aim, heldPartner?.id, !!heldPartner && heldPartner.id === heldHatch?.mirror, game.hatches, (x, y) => place(x, y).transform as string);
   const takes = heldHatch ? new Set([heldHatch.color, heldPartner?.color]) : null;
   const wobble = bump?.why;
   const bumpedSquare = wobble?.kind === "bale" || wobble?.kind === "hole" || wobble?.kind === "arrow" || wobble?.kind === "gate" || wobble?.kind === "turn" || wobble?.kind === "burrow" || wobble?.kind === "door" || wobble?.kind === "bridge" ? wobble.y * level.w + wobble.x : -1;
@@ -373,11 +415,11 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
         )}
 
         {game.hatches.map((hatch) => {
-          // A chained hatch is drawn wherever its partner is being dragged to, as well as its own;
-          // a mirrored one the opposite way.
+          // A chained hatch goes wherever its partner is being dragged, and a mirrored one the
+          // opposite way: useGlide moves them, frame by frame.
           const partner = partnerOf(game, hatch);
           const twin = mirrorOf(game, hatch);
-          const mine = held && (held.id === hatch.id || held.id === partner?.id) ? held : held && held.id === twin?.id ? { ...held, dx: -held.dx, dy: -held.dy } : null;
+          const mine = !!held && (held.id === hatch.id || held.id === partner?.id || held.id === twin?.id);
           const stuck = heldBy(level, game, hatch);
           const thaw = thawIn(level, game, hatch);
           const about = [
@@ -397,7 +439,7 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
               type="button"
               data-hatch={hatch.id}
               className={`hatch${mine ? " hatch--held" : ""}${hint?.ghost.id === hatch.id ? (hint.gentle ? " hatch--hinted hatch--nudged" : " hatch--hinted") : ""}${pushed}${refused}`}
-              style={place(hatch.x + (mine?.dx ?? 0), hatch.y + (mine?.dy ?? 0), hatch.w, hatch.h)}
+              style={place(hatch.x, hatch.y, hatch.w, hatch.h)}
               aria-label={`${about.join(", ")}. Arrow keys slide it.`}
               onPointerDown={(e) => down(e, hatch)}
               onPointerMove={move}

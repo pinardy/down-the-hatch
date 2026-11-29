@@ -40,6 +40,20 @@ export interface Held {
 }
 
 /**
+ * Where the finger wants the held hatch, kept outside React: it changes on every movement of
+ * the finger, and the board redraws that one hatch itself (see useGlide).
+ */
+export interface Aim {
+  /** How far from the hatch's own square, in squares. */
+  dx: number;
+  dy: number;
+  /** The hatches as the rules have them this instant, which may be a render ahead of the board. */
+  hatches: () => readonly { id: number; x: number; y: number }[];
+  /** Set by the board, and called whenever the finger has moved the aim. */
+  moved: (() => void) | null;
+}
+
+/**
  * This close to sitting squarely on a square, a hatch turns to face even a way that is shut,
  * so that pushing on says what is in the way. Further off, it turns only into an open way.
  */
