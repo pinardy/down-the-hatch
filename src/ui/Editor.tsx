@@ -28,6 +28,8 @@ interface DraftHatch {
   mirror?: number;
   /** Tired: how many times it can be picked up. */
   uses?: number;
+  /** Layered: the hatch underneath. */
+  next?: { color: Color; cap: number };
 }
 
 export interface Draft {
@@ -102,6 +104,7 @@ export function draftToDef(d: Draft): LevelDef {
       ...(partner ? { link: `c${Math.min(t.uid, partner.uid)}` } : {}),
       ...(t.mirror !== undefined && d.hatches.some((o) => o.uid === t.mirror) ? { mirror: `m${Math.min(t.uid, t.mirror)}` } : {}),
       ...(t.uses ? { uses: t.uses } : {}),
+      ...(t.next ? { next: t.next } : {}),
     };
   });
   const skittish = (d.skittish ?? []).filter((k) => FEATHER[d.cells[k]?.toLowerCase()]).map((k): [number, number] => [k % d.w, Math.floor(k / d.w)]);
@@ -139,10 +142,10 @@ function problems(d: Draft): string[] {
   const painted = d.cells.some((c) => /[1-5]/.test(c)) || (d.fickle ?? []).length > 0;
   for (const color of painted ? [] : COLORS) {
     const n = birds.filter((c) => FEATHER[c.toLowerCase()] === color).length;
-    const room = d.hatches.filter((t) => t.color === color).reduce((s, t) => s + t.cap, 0);
+    const room = d.hatches.reduce((s, t) => s + (t.color === color ? t.cap : 0) + (t.next?.color === color ? t.next.cap : 0), 0);
     if (n > room) out.push(room ? `${n} ${PAINT[color].name} chickens, but the ${PAINT[color].name} hatches only have room for ${room}.` : `${n} ${PAINT[color].name} ${n === 1 ? "chicken needs" : "chickens need"} a ${PAINT[color].name} hatch.`);
   }
-  const room = d.hatches.reduce((s, t) => s + t.cap, 0);
+  const room = d.hatches.reduce((s, t) => s + t.cap + (t.next?.cap ?? 0), 0);
   if (birds.length && room > birds.length) out.push(`The hatches have room for ${room}, but there ${birds.length === 1 ? "is" : "are"} only ${birds.length} ${birds.length === 1 ? "chicken" : "chickens"}. Lower a number, or add chickens (white ones fit any hatch).`);
   else if (room < birds.length && !out.some((p) => p.includes("room for") || p.includes("needs") || p.includes("need a"))) out.push(`${birds.length} chickens, but the hatches only have room for ${room}.`);
   if (d.hatches.some((t) => t.locked) && !d.cells.includes("k")) out.push("A padlocked hatch needs a key on the board.");
@@ -150,7 +153,7 @@ function problems(d: Draft): string[] {
   if (d.cells.includes("o") && !d.cells.includes("=")) out.push("A pressure plate needs a gate to open.");
   if (d.cells.includes("(") !== d.cells.includes(")")) out.push("A burrow needs both ends.");
   if (d.cells.includes("%") !== (d.cells.includes("+") || d.cells.includes("-"))) out.push(d.cells.includes("%") ? "A lever needs a door to work." : "A door needs a lever to open it.");
-  for (const t of d.hatches) if (t.ice && t.ice > birds.length - t.cap) out.push(`A frozen ${PAINT[t.color].name} hatch needs ${t.ice} other chickens to drop first, and there aren’t that many.`);
+  for (const t of d.hatches) if (t.ice && t.ice > birds.length - t.cap - (t.next?.cap ?? 0)) out.push(`A frozen ${PAINT[t.color].name} hatch needs ${t.ice} other chickens to drop first, and there aren’t that many.`);
   return out;
 }
 
@@ -488,6 +491,31 @@ export function Editor({ draft, onDraft, onBack, onPlay }: Props) {
                 +
               </button>
             </div>
+            <div className="editor__row">
+              <span className="editor__label">Under</span>
+              <button type="button" className={chip(!sel.next)} onClick={() => updateHatch(sel.uid, { next: undefined })}>
+                None
+              </button>
+              {COLORS.map((c) => (
+                <button key={c} type="button" className={chip(sel.next?.color === c)} onClick={() => updateHatch(sel.uid, { next: { color: c, cap: sel.next?.cap ?? 1 } })} aria-label={`A ${PAINT[c].name} hatch underneath`}>
+                  <svg viewBox="0 0 24 24" className="chip__mark" aria-hidden="true">
+                    <Mark color={c} cx={12} cy={12} r={7} fill={PAINT[c].frame} />
+                  </svg>
+                </button>
+              ))}
+            </div>
+            {sel.next && (
+              <div className="editor__row">
+                <span className="editor__label">Its room</span>
+                <button type="button" className="btn btn--small" onClick={() => updateHatch(sel.uid, { next: { color: sel.next!.color, cap: Math.max(1, sel.next!.cap - 1) } })} aria-label="Less room underneath">
+                  −
+                </button>
+                <b>{sel.next.cap}</b>
+                <button type="button" className="btn btn--small" onClick={() => updateHatch(sel.uid, { next: { color: sel.next!.color, cap: Math.min(12, sel.next!.cap + 1) } })} aria-label="More room underneath">
+                  +
+                </button>
+              </div>
+            )}
             <div className="editor__row">
               <button type="button" className={chip(!!sel.locked)} onClick={() => updateHatch(sel.uid, { locked: !sel.locked || undefined })}>
                 Padlock

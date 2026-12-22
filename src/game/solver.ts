@@ -42,7 +42,8 @@ const DONE: Node = { pos: NO_BOARD, left: [], alive: [], birds: 1, key: false, c
 
 /**
  * Does the level use a piece the fast search doesn't model: slippery floor, crates,
- * turntables, a burrow or skittish chickens? Those levels are searched by the game's own rules.
+ * turntables, a burrow, skittish chickens, layered hatches and the rest of the later pieces?
+ * Those levels are searched by the game's own rules.
  */
 export const needsRules = (level: Level) =>
   level.slick.some(Boolean) ||
@@ -53,7 +54,7 @@ export const needsRules = (level: Level) =>
   level.levers.some(Boolean) ||
   level.fenceRight.some(Boolean) ||
   level.fenceDown.some(Boolean) ||
-  level.hatches.some((t) => t.mirror !== undefined || t.uses !== undefined) ||
+  level.hatches.some((t) => t.mirror !== undefined || t.uses !== undefined || t.next !== undefined) ||
   level.mud.some(Boolean) ||
   level.bridges.some(Boolean) ||
   level.belts.some(Boolean) ||
@@ -307,7 +308,7 @@ export function solveByRules(level: Level, from: GameState, maxStates: number, u
   const keyOf = (s: GameState) => {
     let k = String.fromCharCode((s.lastHatch ?? -1) + 1 + (s.keyTaken ? 64 : 0) + (s.flipped ? 128 : 0));
     for (const t of s.hatches) {
-      k += String.fromCharCode(t.id + 1, t.y * w + t.x + 1, t.left, COLORS.indexOf(t.color) + 1, (t.uses ?? 99) + 1);
+      k += String.fromCharCode(t.id + 1, t.y * w + t.x + 1, t.left, COLORS.indexOf(t.color) + 1 + (t.next ? 8 : 0), (t.uses ?? 99) + 1);
       if (turning) for (const [cx, cy] of t.cells) k += String.fromCharCode(97 + cx * 8 + cy);
     }
     k += "|";

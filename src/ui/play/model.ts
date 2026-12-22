@@ -9,8 +9,11 @@ import { PAINT } from "../art";
 import { searchLimit } from "../solving";
 import type { InPlay } from "../storage";
 
-/** `replay` is the best solution playing itself out; `shown` is the sheet that follows it. */
-export type Phase = "playing" | "won" | "timeup" | "replay" | "shown";
+/**
+ * `replay` is the best solution playing itself out; `shown` is the sheet that follows it.
+ * `review` is looking back, after a clear over par, at the move that first cost something.
+ */
+export type Phase = "playing" | "won" | "timeup" | "replay" | "shown" | "review";
 
 /**
  * An egg cracks open when a hatch slides up beside it. Returns `seen` itself if this hatch,
@@ -105,6 +108,8 @@ export const REPLAY_TURN_MS = 430;
 
 export const DROP_MS = 460;
 export const SHUT_MS = 380;
+/** The top of a layered hatch lifting off. */
+export const LIFT_MS = 420;
 
 /** Seconds allowed when racing the clock: generous, and longer for longer puzzles. */
 export const allowance = (level: Level) => 30 + level.par * 8;
@@ -138,6 +143,10 @@ export function whyBlocked(level: Level, game: GameState, why: Blocker): string 
       const bird = game.chickens.find((c) => c.id === why.id);
       if (!t || !bird) return null;
       const mine = PAINT[t.color].name;
+      // A layered hatch, and the chicken is for the hatch underneath: say what it is waiting for.
+      if (t.next && bird.color === t.next.color) {
+        return `Not yet: it’s ${mine} on top, with room for ${t.left} more. Fill that, and the ${PAINT[t.next.color].name} hatch underneath takes ${PAINT[t.next.color].name} chickens.`;
+      }
       return `A ${mine} hatch only takes ${mine} chickens. That ${PAINT[bird.color].name} one is in the way.`;
     }
     case "full": {

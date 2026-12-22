@@ -38,11 +38,15 @@ interface Props {
   onNext: (() => void) | null;
   onRestart: () => void;
   onWatch: () => void;
+  /** After a clear over par, once it has been worked out: the first move that cost something, and what it cost. */
+  slip: { move: number; cost: number | null } | null;
+  /** Show that move on the board. */
+  onReview: () => void;
   onLevels: () => void;
   onWear: (r: Reward) => void;
 }
 
-export function EndSheet({ phase, level, game, eggs, limit, best, wonSolo, wonClock, wonHard, milestone, tally, unlocked, settings, daily, late, shareLink, nextLabel, nextChapter, backLabel, onNext, onRestart: restart, onWatch: watch, onLevels, onWear }: Props) {
+export function EndSheet({ phase, level, game, eggs, limit, best, wonSolo, wonClock, wonHard, milestone, tally, unlocked, settings, daily, late, shareLink, nextLabel, nextChapter, backLabel, onNext, onRestart: restart, onWatch: watch, slip, onReview, onLevels, onWear }: Props) {
   // Sharing a result: no board, no spoilers, just how it went.
   const [shared, setShared] = useState<string | null>(null);
   const share = async () => {
@@ -126,6 +130,11 @@ export function EndSheet({ phase, level, game, eggs, limit, best, wonSolo, wonCl
               </p>
             )}
             {game.moves > level.par && <p className="sheet__more">{eggs === 2 ? "Match par for the third egg." : `${limit} moves or fewer earns two eggs; par earns three.`}</p>}
+            {slip && game.moves > level.par && (
+              <p className="sheet__more" role="status">
+                Par was still on until move {slip.move}.{slip.cost ? ` That one cost ${slip.cost} ${slip.cost === 1 ? "move" : "moves"}.` : ""}
+              </p>
+            )}
             {daily && !late && <p className="sheet__more">Next board in {untilText(msUntilTomorrow(new Date()))}.</p>}
             {unlocked.length > 0 && (
               <div className="sheet__reward">
@@ -161,6 +170,11 @@ export function EndSheet({ phase, level, game, eggs, limit, best, wonSolo, wonCl
               <button type="button" className="btn" onClick={restart}>
                 Play again
               </button>
+              {slip && game.moves > level.par && (
+                <button type="button" className="btn" onClick={onReview}>
+                  See where it slipped
+                </button>
+              )}
               {game.moves > level.par && (
                 <button type="button" className="btn" onClick={watch}>
                   Watch the best solution

@@ -14,6 +14,8 @@ export interface DropFx {
 export interface ShutFx {
   key: number;
   hatch: Hatch;
+  /** The top of a layered hatch lifting off, rather than a hatch shutting. */
+  lift?: boolean;
 }
 export interface HintFx {
   /** A fresh number for each hint, so the walk-through starts again. */
@@ -26,6 +28,8 @@ export interface HintFx {
   path: { x: number; y: number }[];
   /** Only say which hatch: it glows, with no path or outline. */
   gentle?: boolean;
+  /** Not advice but a look back: where the player's own move took the hatch. Drawn in another colour. */
+  yours?: boolean;
 }
 /** A slide was refused: the hatch nudges that way and whatever stopped it wobbles. */
 export interface BumpFx {
@@ -121,7 +125,10 @@ function HatchFace({ hatch, stuck = null, thaw = 0, chained = false, mirrored = 
   }
 
   return (
-    <span className={stuck ? `hatch__body hatch__body--${stuck}` : "hatch__body"} style={{ "--frame": paint.frame, "--lip": paint.body } as CSSProperties}>
+    <span
+      className={`hatch__body${stuck ? ` hatch__body--${stuck}` : ""}${hatch.next ? " hatch__body--layered" : ""}`}
+      style={{ "--frame": paint.frame, "--lip": paint.body, ...(hatch.next ? { "--under": PAINT[hatch.next.color].frame } : {}) } as CSSProperties}
+    >
       {hatch.cells.map((c) => {
         const [cx, cy] = c;
         const [up, right, down, left] = joins(c);
@@ -147,6 +154,15 @@ function HatchFace({ hatch, stuck = null, thaw = 0, chained = false, mirrored = 
           </svg>
           {hatch.left}
         </span>
+        {/* Layered: the hatch underneath, and the room in it. */}
+        {hatch.next && (
+          <span className="hatch__hold hatch__under">
+            <svg viewBox="0 0 24 24" className="hold-art" aria-hidden="true">
+              <Mark color={hatch.next.color} cx={12} cy={12} r={7} fill={PAINT[hatch.next.color].body} />
+            </svg>
+            {hatch.next.left}
+          </span>
+        )}
         {stuck === "ice" && (
           <span className="hatch__hold">
             <SnowArt />
@@ -315,6 +331,7 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
   const heldPartner = heldHatch && (partnerOf(game, heldHatch) ?? mirrorOf(game, heldHatch));
   // The held hatch follows the finger on a spring, so it curves round a corner.
   useGlide(fieldRef, heldHatch?.id, aim, heldPartner?.id, !!heldPartner && heldPartner.id === heldHatch?.mirror, game.hatches, (x, y) => place(x, y).transform as string);
+  // (A layered hatch takes its top colour only: the one underneath has to wait.)
   const takes = heldHatch ? new Set([heldHatch.color, heldPartner?.color]) : null;
   const wobble = bump?.why;
   const bumpedSquare = wobble?.kind === "bale" || wobble?.kind === "hole" || wobble?.kind === "arrow" || wobble?.kind === "gate" || wobble?.kind === "turn" || wobble?.kind === "burrow" || wobble?.kind === "door" || wobble?.kind === "bridge" ? wobble.y * level.w + wobble.x : -1;
@@ -405,10 +422,10 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
         {hint && !hint.gentle && (
           <>
             {hint.path.map((p, i) => (
-              <span key={i} className="hint-dot" style={place(p.x + hint.ghost.cells[0][0], p.y + hint.ghost.cells[0][1])} />
+              <span key={i} className={hint.yours ? "hint-dot hint-dot--yours" : "hint-dot"} style={place(p.x + hint.ghost.cells[0][0], p.y + hint.ghost.cells[0][1])} />
             ))}
             {hint.ghost.cells.map(([cx, cy]) => (
-              <span key={`${cx},${cy}`} className="hint-ghost" style={place(hint.ghost.x + cx, hint.ghost.y + cy)} />
+              <span key={`${cx},${cy}`} className={hint.yours ? "hint-ghost hint-ghost--yours" : "hint-ghost"} style={place(hint.ghost.x + cx, hint.ghost.y + cy)} />
             ))}
             <HintRunner hint={hint} />
           </>
@@ -424,6 +441,7 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
           const thaw = thawIn(level, game, hatch);
           const about = [
             `${PAINT[hatch.color].name} hatch, room for ${hatch.left}`,
+            hatch.next ? `with a ${PAINT[hatch.next.color].name} hatch underneath, room for ${hatch.next.left}, once this one is full` : "",
             hatch.axis ? (hatch.axis === "h" ? "slides sideways only" : "slides up and down only") : "",
             stuck === "ice" ? `frozen until ${thaw} more ${thaw === 1 ? "chicken drops" : "chickens drop"}` : "",
             stuck === "lock" ? "padlocked until the key is picked up" : "",
@@ -453,8 +471,8 @@ export function Board({ level, game, cell, drops, shuts, hint, bump, demo, seen,
           );
         })}
 
-        {shuts.map(({ key: k, hatch }) => (
-          <span key={`shut-${k}`} className="hatch hatch--shut" style={place(hatch.x, hatch.y, hatch.w, hatch.h)}>
+        {shuts.map(({ key: k, hatch, lift }) => (
+          <span key={`shut-${k}`} className={lift ? "hatch hatch--shut hatch--lift" : "hatch hatch--shut"} style={place(hatch.x, hatch.y, hatch.w, hatch.h)}>
             <HatchFace hatch={hatch} />
           </span>
         ))}

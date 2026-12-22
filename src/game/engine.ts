@@ -49,6 +49,10 @@
 //  - A two-square hatch with room for two or more that slides onto a blade splits into two
 //    one-square hatches, which share its room.
 //  - A hatch that slides onto a bomb sets it off: the hay bales right beside it are gone for good.
+//  - A layered hatch has a second hatch underneath, of another colour. When the top one fills,
+//    it lifts off instead of leaving the board, and the one underneath is left where it stood.
+//    The chickens it drops on that same step are judged by the colour it had on top. With its
+//    top still on as it slides onto a blade, it is too thick to cut.
 //  - A chicken can sit on top of another. A hatch takes the top one; the one underneath waits
 //    for a hatch to slide onto the square again.
 //  - Clear every chicken to win.
@@ -137,6 +141,7 @@ export function parseLevel(def: LevelDef, index: number, chapter = "", check = t
       ...(d.ice ? { ice: d.ice } : {}),
       ...(d.locked ? { locked: true } : {}),
       ...(d.uses !== undefined ? { uses: d.uses } : {}),
+      ...(d.next ? { next: { color: d.next.color, left: d.next.cap } } : {}),
     };
   });
   // Chains: two hatches carrying the same tag.
@@ -223,9 +228,10 @@ export function validate(level: Level) {
   const taken = new Set<number>();
   for (const hatch of level.hatches) {
     if (!hatch.cells.length || hatch.left < 1) fail(`hatch ${hatch.id} is empty`);
+    if (hatch.next && (!COLORS.includes(hatch.next.color) || !Number.isInteger(hatch.next.left) || hatch.next.left < 1)) fail(`hatch ${hatch.id} has nothing underneath`);
     if (hatch.axis && hatch.cells.length !== hatch.w * hatch.h) fail(`hatch ${hatch.id}: only rectangles can be on rails`);
     if (hatch.locked && !level.key) fail(`hatch ${hatch.id} is padlocked but there is no key`);
-    if (hatch.ice && hatch.ice > level.chickens.length - hatch.left) fail(`hatch ${hatch.id} can never thaw`);
+    if (hatch.ice && hatch.ice > level.chickens.length - roomIn(hatch)) fail(`hatch ${hatch.id} can never thaw`);
     if (hatch.uses !== undefined && (!Number.isInteger(hatch.uses) || hatch.uses < 1)) fail(`hatch ${hatch.id} is too tired to move at all`);
     for (const cell of cellsOf(hatch)) {
       const inside = cell.x >= 0 && cell.y >= 0 && cell.x < level.w && cell.y < level.h;
@@ -243,18 +249,21 @@ export function validate(level: Level) {
   // chicken can make up the numbers for any colour. Paint can change a hatch's colour, so
   // with paint on the board only the totals have to agree.
   const painted = level.paint.some(Boolean) || level.chickens.some((c) => c.alt);
-  for (const color of new Set([...level.chickens.map((c) => c.color), ...level.hatches.map((t) => t.color)])) {
+  for (const color of new Set([...level.chickens.map((c) => c.color), ...level.hatches.flatMap((t) => [t.color, ...(t.next ? [t.next.color] : [])])])) {
     if (painted) break;
     if (color === "any") continue;
     const birds = level.chickens.filter((c) => c.color === color).length;
-    const room = level.hatches.filter((t) => t.color === color).reduce((n, t) => n + t.left, 0);
+    const room = level.hatches.reduce((n, t) => n + (t.color === color ? t.left : 0) + (t.next?.color === color ? t.next.left : 0), 0);
     if (birds > room) fail(`${birds} ${color} chickens but room for ${room}`);
   }
-  const room = level.hatches.reduce((n, t) => n + t.left, 0);
+  const room = level.hatches.reduce((n, t) => n + roomIn(t), 0);
   if (level.chickens.length !== room) fail(`${level.chickens.length} chickens but room for ${room}`);
   if (level.cracks.filter(Boolean).length > 30) fail("more than 30 cracked boards");
   if (level.burrow && level.chickens.some((c) => level.burrow!.includes(c.y * level.w + c.x))) fail("a chicken in a burrow");
 }
+
+/** All the room a hatch has: its own, and the room of the hatch underneath, if it is layered. */
+export const roomIn = (hatch: Hatch) => hatch.left + (hatch.next?.left ?? 0);
 
 export function startState(level: Level): GameState {
   return { hatches: level.hatches, chickens: level.chickens, broken: [], crates: level.crates, flipped: false, fox: level.fox, lost: false, bogged: null, blown: [], keyTaken: level.key === null, moves: 0, lastHatch: null };
@@ -378,6 +387,7 @@ export function step(level: Level, state: GameState, hatchId: number, dir: Dir):
       boomed: out.boomed || n.boomed,
       woke: out.woke || n.woke,
       pulled: out.pulled || n.pulled,
+      peeled: [...out.peeled, ...n.peeled],
     };
   }
   if (out.slid) {
@@ -574,6 +584,7 @@ function attempt(whole: Level, state: GameState, hatchId: number, dir: Dir): { o
   // Paint: the last puddle a hatch newly covers, in the order of its squares, gives its new colour.
   const painted: Hatch[] = [];
   const turned: Hatch[] = [];
+  const peeled: Hatch[] = [];
   const others = state.hatches.filter((o) => !group.includes(o));
   const moved: Hatch[] = [];
   let half: Hatch | null = null; // the other half of a hatch a blade has split
@@ -588,6 +599,13 @@ function attempt(whole: Level, state: GameState, hatchId: number, dir: Dir): { o
     }
     let now: Hatch = { ...t, x: t.x + dx, y: t.y + dy, left: t.left - eaten.get(t.id)!, color };
     if (fresh && t.uses !== undefined) now.uses = t.uses - 1;
+    if (now.left === 0 && now.next) {
+      // Layered, and the top has filled: it lifts off, and the hatch underneath is what is left.
+      const { next, ...top } = now;
+      peeled.push(top);
+      now = { ...top, color: next.color, left: next.left };
+      color = t.color; // not painted: it is another hatch
+    }
     if (burrow >= 0) {
       // Down the burrow, and out of the other end if nothing is there.
       const exit = level.burrow![0] === burrow ? level.burrow![1] : level.burrow![0];
@@ -596,7 +614,7 @@ function attempt(whole: Level, state: GameState, hatchId: number, dir: Dir): { o
       const blocked = crates.includes(exit) || chickens.some((c) => c.x === ex && c.y === ey) || others.some((o) => covers(o, ex, ey));
       if (blocked) return { no: { kind: "burrow", x: burrow % w, y: (burrow - (burrow % w)) / w, why: "exit" } };
       now = { ...now, x: ex, y: ey };
-    } else if (group.length === 1 && t.cells.length === 2 && now.left >= 2 && now.cells.some(([cx, cy]) => level.blades[(now.y + cy) * w + now.x + cx] && !covers(t, now.x + cx, now.y + cy))) {
+    } else if (group.length === 1 && t.cells.length === 2 && now.left >= 2 && !t.next && now.cells.some(([cx, cy]) => level.blades[(now.y + cy) * w + now.x + cx] && !covers(t, now.x + cx, now.y + cy))) {
       // A blade newly under it: two hatches of one square, sharing its room.
       const [a, b] = now.cells;
       half = { ...now, id: level.hatches.length + t.id, x: now.x + b[0], y: now.y + b[1], w: 1, h: 1, cells: [[0, 0]], left: Math.floor(now.left / 2) };
@@ -729,6 +747,7 @@ function attempt(whole: Level, state: GameState, hatchId: number, dir: Dir): { o
         pushed.push(...tug.ok.pushed);
         hopped.push(...tug.ok.hopped);
         tookKey = tookKey || tug.ok.tookKey;
+        peeled.push(...tug.ok.peeled);
         woke = woke || tug.ok.woke;
         pulled = true;
         now = { ...tug.ok.state, moves, lastHatch: mover, bogged: now.bogged };
@@ -801,6 +820,7 @@ function attempt(whole: Level, state: GameState, hatchId: number, dir: Dir): { o
       boomed: booms.length > 0,
       woke,
       pulled,
+      peeled,
     },
   };
 }

@@ -7,7 +7,7 @@ Slide the hatches, drop the chickens, clear the coop.
 
 ### [▶️ Play it here](https://pinardy.github.io/down-the-hatch/)
 
-📲 Installable · ✈️ Works offline · 🧩 489 levels
+📲 Installable · ✈️ Works offline · 🧩 497 levels
 
 <img src="docs/screenshot.png" alt="A level of Down the Hatch: coloured hatches, chickens, paint puddles, gates and one-way arrows on a wooden board" width="320">
 
@@ -23,7 +23,7 @@ Slide the hatches, drop the chickens, clear the coop.
 
 ## 🗺️ Chapters and pieces
 
-489 levels in 58 chapters, each tagged Easy, Medium, Hard or Expert. After the tutorial, each chapter adds one new piece and works up to it gently:
+497 levels in 59 chapters, each tagged Easy, Medium, Hard or Expert. After the tutorial, each chapter adds one new piece and works up to it gently:
 
 | | Piece | What it does |
 |:-:|---|---|
@@ -58,6 +58,7 @@ Slide the hatches, drop the chickens, clear the coop.
 | 🧲 | **Magnets** | pull every hatch in line with them a square closer, every move |
 | ✂️ | **Blades** | cut a two-square hatch into two small ones |
 | 💣 | **Bombs** | go off when a hatch slides onto them, clearing the hay bales beside them |
+| 🥞 | **Layered hatches** | have a second hatch underneath, in another colour: fill the top one and it lifts off, leaving that one where it stood |
 
 Four more chapters (*Thin ice*, *Mystery guests*, *Chain of custody*, *Tangled*) pair a newer piece with an older one. The hard chapters combine them, at up to 34 moves a level.
 
@@ -72,6 +73,8 @@ Six more Medium chapters bring in the newest pieces, one each: *Opposite numbers
 And six more: *Stuck in the mud* (mud), *Small enough* (narrow bridges), *Fox watch* (a fox), *Belt up* (conveyor belts), *Follow me* (curious chickens) and *Changing colours* (changeable chickens). "Every move" for the fox, belts and changeable chickens means each time you move a different hatch from the last one.
 
 Four more Medium chapters, one piece each: *Sound asleep* (sleeping chickens, which have to be woken by stopping a hatch beside them), *Animal magnetism* (magnets that pull hatches in line with them a square closer each move), *Cutting edge* (blades that cut a two-square hatch into two) and *Short fuse* (bombs that clear the hay around them).
+
+And one more: *Second helpings* (layered hatches, which only take the colour on top until it is full).
 
 Six Hard chapters pair the newer pieces: *Stuck with the fox* (a fox and mud), *Factory fencing* (belts and fences), *Smoke and mirrors* (mirrored hatches and levers), *Chain of command* (the pecking order and stacked chickens), *Nosy neighbours* (narrow bridges and curious chickens) and *Muddied waters* (changeable chickens and mud), up to 22 moves a level.
 
@@ -94,6 +97,7 @@ The daily coop and endless mode use the newer pieces too.
 - 🎵 **Music:** gentle tunes that change with where you are (the daily coop, the hard chapters and so on) and are made up afresh as they go, with separate volumes for music and sound effects.
 - ⭐ **Stars:** clear a level without a hint and its tile gets a star.
 - 🎬 **Best solution:** finish over par and watch the fewest-moves solution play out.
+- 🔎 **Where it slipped:** finish over par and the game names the first move that cost you, shows it on the board as it was, and lets you try again from there (a clear that way has had help, so it earns no star).
 - ⏱️ **Race the clock:** an optional countdown; beat it for a clock badge on the level.
 - 🔥 **Hard mode:** no undo, no hints, no rewind. Clear a level that way and it earns a flame.
 - 🏆 **Stats and achievements:** levels, eggs, streaks and endless clears at a glance, and fifteen goals to work towards.

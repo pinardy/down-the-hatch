@@ -14,8 +14,8 @@ export const ENDLESS: Record<EndlessLevel, { name: string; about: string; tiers:
   easy: { name: "Easy", about: "Small yards, a few moves.", tiers: ["tiny", "small"], target: 5, budgetMs: 2500 },
   medium: {
     name: "Medium",
-    about: "One piece at a time: bends, ice, padlocks, eggs, crates, mud, fences and more.",
-    tiers: ["medium", "shapes", "ice", "lock", "eggs", "crack", "wild", "link", "slick", "crate", "burrow", "mirror", "order", "fence", "stack", "mud", "bridge", "asleep"],
+    about: "One piece at a time: bends, ice, padlocks, eggs, crates, mud, fences, layers and more.",
+    tiers: ["medium", "shapes", "ice", "lock", "eggs", "crack", "wild", "link", "slick", "crate", "burrow", "mirror", "order", "fence", "stack", "mud", "bridge", "asleep", "layer"],
     target: 8,
     budgetMs: 5000,
   },

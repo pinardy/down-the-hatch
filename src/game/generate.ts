@@ -62,6 +62,7 @@ export interface Tier {
   magnets?: [number, number]; // how many magnets
   blades?: [number, number]; // how many blades
   bombs?: [number, number]; // how many bombs
+  layers?: [number, number]; // how many layered hatches
   /** Hard tiers climb for longer and let the solver look further (still within what a hint can search). */
   hard?: boolean;
 }
@@ -130,6 +131,8 @@ export const TIERS: Tier[] = [
   { name: "magnet", w: [5, 6], h: [5, 6], colors: [2, 3], hatches: [3, 4], shapes: PLAIN, cap: [1, 3], bales: [0, 3], rail: 0, target: 10, magnets: [1, 2] },
   { name: "blade", w: [5, 6], h: [5, 6], colors: [2, 3], hatches: [2, 3], shapes: [RECT.wide, RECT.tall, RECT.wide, RECT.tall, RECT.dot, RECT.long], cap: [2, 3], bales: [1, 4], rail: 0, target: 10, blades: [1, 3] },
   { name: "bomb", w: [5, 6], h: [5, 6], colors: [2, 3], hatches: [3, 4], shapes: PLAIN, cap: [1, 3], bales: [4, 8], rail: 0, target: 10, bombs: [1, 3] },
+  // Layered hatches: a second hatch, of another colour, under the first.
+  { name: "layer", w: [5, 6], h: [5, 6], colors: [2, 3], hatches: [3, 4], shapes: PLAIN, cap: [1, 3], bales: [0, 3], rail: 0, target: 10, layers: [1, 2] },
   // The newest pieces in pairs, hard.
   { name: "fox-mud", w: [6, 6], h: [6, 6], colors: [3, 4], hatches: [4, 5], shapes: PLAIN, cap: [1, 3], bales: [0, 4], rail: 0, target: 14, fox: true, mud: [3, 7], hard: true },
   { name: "belt-fence", w: [6, 6], h: [6, 6], colors: [3, 4], hatches: [4, 5], shapes: [...PLAIN, ...PLAIN, ...ELLS], cap: [1, 3], bales: [0, 3], rail: 0, target: 15, belts: [3, 8], fences: [4, 9], hard: true },
@@ -172,7 +175,8 @@ export interface Draft {
   /** Chickens underneath others, on those birds' squares. */
   under: { color: Color; k: number }[];
   /** `extra` is room beyond the hatch's share of its own colour: room that white chickens must fill. */
-  hatches: { color: Color; x: number; y: number; shape: Shape; axis?: Axis; ice?: number; locked?: boolean; link?: string; mirror?: string; uses?: number; extra?: number }[];
+  /** `under` is the colour of the hatch underneath a layered one. */
+  hatches: { color: Color; x: number; y: number; shape: Shape; axis?: Axis; ice?: number; locked?: boolean; link?: string; mirror?: string; uses?: number; extra?: number; under?: Color }[];
 }
 
 export function mulberry32(seed: number) {
@@ -292,6 +296,9 @@ function fits(d: Draft, tier: Tier): boolean {
   if (d.magnets.size < (tier.magnets?.[0] ?? 0) || d.magnets.size > (tier.magnets?.[1] ?? 0)) return false;
   if (d.blades.size < (tier.blades?.[0] ?? 0) || d.blades.size > (tier.blades?.[1] ?? 0)) return false;
   if (d.bombs.size < (tier.bombs?.[0] ?? 0) || d.bombs.size > (tier.bombs?.[1] ?? 0)) return false;
+  const layered = d.hatches.filter((t) => t.under).length;
+  if (layered < (tier.layers?.[0] ?? 0) || layered > (tier.layers?.[1] ?? 0)) return false;
+  if (d.hatches.some((t) => t.under === t.color)) return false;
   const nosy = d.birds.filter((b) => b.curious).length;
   if (tier.curious ? nosy < 1 || nosy > Math.ceil(d.birds.length / 2) : nosy > 0) return false;
   const changing = d.birds.filter((b) => b.alt).length;
@@ -347,25 +354,27 @@ function toDef(d: Draft): LevelDef | null {
       ...(t.uses ? { uses: t.uses } : {}),
     };
   });
+  // The places to fill: one for each hatch, and one more for the hatch under a layered one.
+  const slots = d.hatches.flatMap((t, of) => [{ of, color: t.color, cap: 0, under: false }, ...(t.under ? [{ of, color: t.under, cap: 0, under: true }] : [])]);
   if (d.paint.size) {
     // Paint changes colours mid-game, so only the totals have to agree: each hatch takes one
     // chicken of its own colour if there is one (or any other), then the rest go to hatches
     // of their colour, or round the hatches in turn when no hatch starts in it.
     const pool = [...d.birds.filter((b) => b.color !== "any").map((b) => b.color as Color), ...d.under.map((u) => u.color)];
-    if (pool.length < hatches.length) return null;
-    for (const t of hatches) {
+    if (pool.length < slots.length) return null;
+    for (const t of slots) {
       const i = pool.indexOf(t.color);
       pool.splice(i >= 0 ? i : 0, 1);
       t.cap = 1;
     }
     pool.forEach((color, n) => {
-      const mine = hatches.filter((t) => t.color === color);
-      (mine.length ? mine[n % mine.length] : hatches[n % hatches.length]).cap++;
+      const mine = slots.filter((t) => t.color === color);
+      (mine.length ? mine[n % mine.length] : slots[n % slots.length]).cap++;
     });
   }
   // Each colour's chickens are shared out between its hatches, one at a time.
   for (const color of d.paint.size ? [] : COLORS) {
-    const mine = hatches.filter((t) => t.color === color);
+    const mine = slots.filter((t) => t.color === color);
     let birds = d.birds.filter((b) => b.color === color).length + d.under.filter((u) => u.color === color).length;
     if (!mine.length && !birds) continue;
     if (birds < mine.length || !mine.length) return null;
@@ -373,7 +382,10 @@ function toDef(d: Draft): LevelDef | null {
     birds -= mine.length;
     for (let i = 0; birds > 0; i = (i + 1) % mine.length, birds--) mine[i].cap++;
   }
-  d.hatches.forEach((t, i) => (hatches[i].cap += t.extra ?? 0));
+  for (const slot of slots) {
+    if (slot.under) hatches[slot.of].next = { color: slot.color, cap: slot.cap };
+    else hatches[slot.of].cap = slot.cap + (d.hatches[slot.of].extra ?? 0);
+  }
   const rows: string[] = [];
   for (let y = 0; y < d.h; y++) rows.push(grid.slice(y * d.w, (y + 1) * d.w).join(""));
   const xy = (k: number): [number, number] => [k % d.w, Math.floor(k / d.w)];
@@ -497,12 +509,19 @@ export function build(tier: Tier, rnd: () => number): Draft | null {
     d.hatches[a].mirror = d.hatches[b].mirror = "m";
   }
   for (let i = tier.tired ? int(tier.tired) : 0; i > 0; i--) pick(d.hatches).uses = int([1, 3]);
+  // Layered hatches: a hatch of another colour underneath, with a chicken or two of its own.
+  if (tier.layers) for (const t of [...d.hatches].sort(() => rnd() - 0.5).slice(0, int(tier.layers))) t.under = pick(colors.filter((c) => c !== t.color));
   for (let i = 0; i < d.hatches.length; i++) {
     if (!seat(d, i, rnd)) return null;
     for (let n = int(tier.cap); n > 0; n--) {
       const k = freeCell(d, rnd);
       if (k === null) return null;
       d.birds.push({ color: d.hatches[i].color, k, hidden: rnd() < (tier.eggs ?? 0), ...(rnd() < (tier.skittish ?? 0) ? { skittish: true } : {}) });
+    }
+    for (let n = d.hatches[i].under ? int([1, 2]) : 0; n > 0; n--) {
+      const k = freeCell(d, rnd);
+      if (k === null) return null;
+      d.birds.push({ color: d.hatches[i].under!, k, hidden: false });
     }
   }
   // Paint: puddles of the colours in play, or of one no hatch starts in, and some chickens
@@ -559,6 +578,9 @@ function randomFence(d: Draft, rnd: () => number): string {
   }
 }
 
+/** The colour of every place a chicken can go: each hatch's own, and the one underneath a layered hatch. */
+const roomColours = (d: Draft): Color[] => d.hatches.flatMap((t) => [t.color, ...(t.under ? [t.under] : [])]);
+
 /** Keep the pecking order numbered 1, 2, 3... and chickens underneath only under chickens. */
 function tidy(d: Draft): Draft {
   d.under = d.under.filter((u, i) => d.birds.some((b) => b.k === u.k) && d.under.findIndex((o) => o.k === u.k) === i);
@@ -574,6 +596,28 @@ export function mutate(src: Draft, tier: Tier, rnd: () => number): Draft | null 
   const d = copy(src);
   const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
   const special = rnd();
+  if (special < 0.3 && tier.layers) {
+    // a layered hatch: change the colour underneath, give the layer to another hatch, add one or take one away
+    const layered = d.hatches.filter((t) => t.under);
+    const plain = d.hatches.filter((t) => !t.under);
+    const colours = [...new Set(d.hatches.flatMap((t) => [t.color, ...(t.under ? [t.under] : [])]))];
+    const roll = rnd();
+    if (roll < 0.35 && layered.length) {
+      const t = pick(layered);
+      t.under = pick(colours.filter((c) => c !== t.color));
+    } else if (roll < 0.65 && layered.length && plain.length) {
+      const from = pick(layered);
+      const to = pick(plain);
+      if (from.under === to.color) return null;
+      to.under = from.under;
+      delete from.under;
+    } else if (roll < 0.85 && plain.length) {
+      const t = pick(plain);
+      t.under = pick(colours.filter((c) => c !== t.color));
+    } else if (layered.length) delete pick(layered).under;
+    if (d.hatches.some((t) => "under" in t && !t.under)) return null;
+    return fits(d, tier) ? d : null;
+  }
   if (special < 0.3 && (tier.asleep || tier.magnets || tier.blades || tier.bombs)) {
     const kinds = [tier.asleep ? "asleep" : "", tier.magnets ? "magnets" : "", tier.blades ? "blades" : "", tier.bombs ? "bombs" : ""].filter(Boolean);
     const kind = pick(kinds);
@@ -886,7 +930,7 @@ export function mutate(src: Draft, tier: Tier, rnd: () => number): Draft | null 
     if (rnd() < 0.5) {
       const k = freeCell(d, rnd);
       if (k === null) return null;
-      d.birds.push({ color: pick(d.hatches).color, k, hidden: rnd() < (tier.eggs ?? 0), ...(tier.skittish && rnd() < tier.skittish ? { skittish: true } : {}) });
+      d.birds.push({ color: pick(roomColours(d)), k, hidden: rnd() < (tier.eggs ?? 0), ...(tier.skittish && rnd() < tier.skittish ? { skittish: true } : {}) });
     } else {
       const coloured = d.birds.map((b, i) => (b.color === "any" ? -1 : i)).filter((i) => i >= 0);
       if (!coloured.length) return null;
@@ -896,7 +940,7 @@ export function mutate(src: Draft, tier: Tier, rnd: () => number): Draft | null 
     // recolour a chicken (white ones stay white: their places are counted separately)
     const coloured = d.birds.filter((b) => b.color !== "any");
     if (!coloured.length) return null;
-    pick(coloured).color = d.paint.size && rnd() < 0.4 ? pick([...d.paint.values()]) : pick(d.hatches).color;
+    pick(coloured).color = d.paint.size && rnd() < 0.4 ? pick([...d.paint.values()]) : pick(roomColours(d));
   } else if (roll < 0.87) {
     // add or remove a rail
     const t = pick(d.hatches);

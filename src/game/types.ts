@@ -40,6 +40,8 @@ export interface Hatch {
   mirror?: number;
   /** Tired: how many more times it can be picked up for a move. */
   uses?: number;
+  /** Layered: a second hatch underneath. When this one fills, it lifts off and leaves that one in its place. */
+  next?: { color: Color; left: number };
 }
 
 export interface Chicken {
@@ -126,6 +128,8 @@ export interface LevelDef {
     mirror?: string;
     /** Tired: how many times it can be picked up for a move. */
     uses?: number;
+    /** Layered: the hatch underneath, which is left once this one has filled and lifted off. */
+    next?: { color: Color; cap: number };
   }[];
   /** Fewest moves that clear the level, as found by the solver. Checked by the test suite. */
   par: number;
@@ -259,4 +263,6 @@ export interface StepResult {
   woke: boolean;
   /** A magnet pulled a hatch on this step. */
   pulled: boolean;
+  /** Top layers that filled and lifted off on this step (as they were as they filled), leaving the hatch underneath. */
+  peeled: Hatch[];
 }
