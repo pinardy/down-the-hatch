@@ -19,6 +19,7 @@
 // fence and stack for the newest (mirrored hatches, levers and doors, tired hatches, the
 // pecking order, fences, stacked chickens), and mud, bridge, fox, belt, curious and fickle
 // (mud, narrow bridges, a fox, conveyor belts, curious chickens, changeable chickens).
+// And layer, for layered hatches (a second hatch of another colour under the first).
 //
 // Last, paint, gate and arrow for the newest pieces (paint puddles, a gate held open by a
 // pressure plate, one-way squares), and workshop, which puts all three on one big board.
@@ -38,7 +39,7 @@ function show(def: LevelDef) {
   const lines = def.rows.map((r) => [...r]);
   const level = parseLevel(def, 0);
   for (const t of level.hatches) for (const [dx, dy] of t.cells) lines[t.y + dy][t.x + dx] = String(t.id);
-  const notes = level.hatches.map((t) => `${t.id}=${t.color}×${t.left}${t.axis ? " rail-" + t.axis : ""}${t.ice ? " ice" + t.ice : ""}${t.locked ? " locked" : ""}${t.link !== undefined ? " chained" : ""}`).join(", ");
+  const notes = level.hatches.map((t) => `${t.id}=${t.color}×${t.left}${t.axis ? " rail-" + t.axis : ""}${t.ice ? " ice" + t.ice : ""}${t.locked ? " locked" : ""}${t.link !== undefined ? " chained" : ""}${t.next ? ` over ${t.next.color}×${t.next.left}` : ""}`).join(", ");
   return lines.map((l) => "      // " + l.join(" ")).join("\n") + `\n      // ${notes}`;
 }
 

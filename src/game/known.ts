@@ -52,6 +52,7 @@ export function boardKey(state: GameState): string {
     [...state.crates].sort((a, b) => a - b),
     state.flipped,
     state.hatches.map((t) => t.uses ?? null),
+    state.hatches.map((t) => (t.next ? 1 : 0)),
   ]);
 }
 

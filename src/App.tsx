@@ -291,7 +291,7 @@ export default function App() {
   const levelId = screen.kind === "level" || screen.kind === "daily" ? level?.id : undefined;
   const endlessLevel = screen.kind === "endless" ? screen.level : null;
   const cleared = useCallback(
-    (moves: number, solo: boolean, clock: boolean, hard: boolean) => {
+    (moves: number, solo: boolean, clock: boolean, hard: boolean, again: boolean) => {
       if (gauntletBoard !== null) {
         setGauntlet((g) => {
           if (!g.run || g.run.moves.length !== gauntletBoard) return g;
@@ -304,6 +304,8 @@ export default function App() {
         return;
       }
       if (endlessLevel) {
+        // Picked up part-way through a clear already counted: the same coop, not another one.
+        if (again) return;
         setEndless((c) => {
           const next = { ...c, [endlessLevel]: c[endlessLevel] + 1 };
           saveEndless(next);

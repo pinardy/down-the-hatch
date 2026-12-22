@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { blockedBy, eggsFor, heldBy, isWon, startState, twoEggLimit } from "../game/engine";
+import { blockedBy, eggsFor, heldBy, isWon, moverOf, startState, twoEggLimit } from "../game/engine";
 import { boardKey, knownWay } from "../game/known";
+import { firstSlip, movesToPlay, trace } from "../game/review";
+import { DIRS } from "../game/types";
 import type { Dir, GameState, Level } from "../game/types";
 import { buzz, sfx, unlockAudio } from "../sfx";
 import { Board } from "./Board";
@@ -10,7 +12,7 @@ import { lastWinnableInBackground, solveInBackground } from "./solving";
 import type { SolveResult } from "../game/solver";
 import { Guide } from "./Guide";
 import { EndSheet } from "./play/EndSheet";
-import { allowance, dirIndex, DROP_MS, EGG_LAND_MS, HINT_SEARCH, peek, REPLAY_STEP_MS, REPLAY_TURN_MS, restore, REWIND_DEADLINE_MS, SHUT_MS, STUCK_NOTE, STUCK_SEARCH, THINK_AFTER_MS, whyBlocked } from "./play/model";
+import { allowance, dirIndex, DROP_MS, EGG_LAND_MS, HINT_SEARCH, peek, REPLAY_STEP_MS, REPLAY_TURN_MS, restore, REWIND_DEADLINE_MS, LIFT_MS, SHUT_MS, STUCK_NOTE, STUCK_SEARCH, THINK_AFTER_MS, whyBlocked } from "./play/model";
 import type { Phase } from "./play/model";
 import { useBoardSize } from "./play/useBoardSize";
 import { useDemo } from "./play/useDemo";
@@ -48,9 +50,10 @@ interface Props {
   backLabel?: string;
   /**
    * `solo` when the level was cleared without a hint and without having watched the solution;
-   * `clock` when it was cleared inside the time with Race the clock on.
+   * `clock` when it was cleared inside the time with Race the clock on; `again` when this clear
+   * picked up part-way through an earlier one (see the look back), so it is the same board twice.
    */
-  onCleared: (moves: number, solo: boolean, clock: boolean, hard: boolean) => void;
+  onCleared: (moves: number, solo: boolean, clock: boolean, hard: boolean, again: boolean) => void;
   onNext: (() => void) | null;
   /** What the way on is called, when it isn't "Next level". */
   nextLabel?: string;
@@ -147,6 +150,41 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
   const helped = useRef(false);
   const [wonHard, setWonHard] = useState(false);
   const [phase, setPhase] = useState<Phase>("playing");
+  /**
+   * Looking back over a clear that took more than par: the game as it was played (the board
+   * before each time a hatch was picked up, and the cleared one), and, once it has been worked
+   * out, the move that first cost something.
+   */
+  const played = useRef<{ states: GameState[]; log: [number, number][]; marks: number[] } | null>(null);
+  const [slip, setSlip] = useState<{ at: number; cost: number | null; move: number } | null>(null);
+  /** Counts the look backs started, so an answer for a game since left behind is dropped. */
+  const looking = useRef(0);
+  /** This attempt picked up from the look back at an earlier clear. */
+  const retried = useRef(false);
+  const lookBack = useCallback(
+    (game: { states: GameState[]; log: [number, number][]; marks: number[] }) => {
+      played.current = game;
+      const run = ++looking.current;
+      const rest = async (state: GameState) => {
+        // Still on the stored best path, and at par by it: nothing to search for.
+        const onWay = way?.get(boardKey(state));
+        const along = onWay?.status === "solved" ? movesToPlay(level, state, onWay.steps) : null;
+        if (along !== null && state.moves + along <= level.par) return along;
+        // The check after each move has usually answered already. (An answer taken from the stored
+        // path has searched nothing, and counts moves from that path's last hatch, not this game's.)
+        const found = solutions.current.get(state);
+        if (found?.status === "solved" && found.explored > 0) return found.moves;
+        if (looking.current !== run) return null;
+        const answer = await solveInBackground(level, state, HINT_SEARCH, true);
+        if (answer.status !== "unknown") solutions.current.set(state, answer);
+        return answer.status === "solved" ? answer.moves : null;
+      };
+      void firstSlip(game.states, level.par, rest).then((found) => {
+        if (found && alive.current && looking.current === run) setSlip({ ...found, move: game.states[found.at + 1].moves });
+      });
+    },
+    [level, way],
+  );
   const [secondsLeft, setSecondsLeft] = useState(() => resumed?.saved.seconds || allowance(level));
   const secondsRef = useRef(secondsLeft);
   secondsRef.current = secondsLeft;
@@ -204,6 +242,12 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
         window.setTimeout(() => setShuts((s) => s.filter((x) => x.key !== shutKey)), SHUT_MS);
         window.setTimeout(() => sfx.shut(), 120);
       }
+      for (const hatch of out.peeled) {
+        const liftKey = ++fxKey.current;
+        setShuts((s) => [...s, { key: liftKey, hatch, lift: true }]);
+        window.setTimeout(() => setShuts((s) => s.filter((x) => x.key !== liftKey)), LIFT_MS);
+        window.setTimeout(() => sfx.lift(), 120);
+      }
       if (out.broke.length) {
         sfx.crack();
         buzz(20);
@@ -240,6 +284,7 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
         const hard = settings.hard && solo && !helped.current;
         const onTime = settings.clock && secondsRef.current > 0;
         if (saveId) saveInPlay(saveId, null);
+        if (out.state.moves > level.par) lookBack({ states: [...history.current, out.state], log: [...trail.current.log], marks: [...trail.current.marks] });
         window.setTimeout(() => {
           setWonSolo(solo);
           setWonClock(onTime);
@@ -248,12 +293,12 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
           const earned = eggsFor(out.state.moves, level.par);
           for (let i = 0; i < earned; i++) window.setTimeout(() => sfx.egg(i), 320 + i * EGG_LAND_MS);
           window.setTimeout(() => (earned === 3 ? sfx.win() : sfx.done()), 320 + earned * EGG_LAND_MS);
-          onCleared(out.state.moves, solo, onTime, hard);
+          onCleared(out.state.moves, solo, onTime, hard, retried.current);
         }, DROP_MS + 120);
       }
       return true;
     },
-    [level, commit, onCleared, clearNote, saveId, settings.clock, settings.hard, markStuck],
+    [level, commit, onCleared, clearNote, saveId, settings.clock, settings.hard, markStuck, lookBack],
   );
 
   /** A slide was refused: show what is in the way, once per grab and direction. */
@@ -295,6 +340,10 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
     stopReplay();
     hinted.current = false;
     helped.current = false;
+    retried.current = false;
+    looking.current++;
+    played.current = null;
+    setSlip(null);
     history.current = [];
     trail.current = { log: [], marks: [] };
     setCanUndo(false);
@@ -436,6 +485,65 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
     });
   };
 
+  /** After a clear over par: put the board back to just before the move that first cost something, and show that move. */
+  const review = () => {
+    const was = played.current;
+    if (!was || !slip) return;
+    const from = was.states[slip.at];
+    const steps = was.log.slice(was.marks[slip.at], was.marks[slip.at + 1] ?? was.log.length).map(([hatch, d]) => ({ hatch, dir: DIRS[d] }));
+    const went = trace(level, from, steps);
+    commit(from);
+    hold(null);
+    setDrops([]);
+    setShuts([]);
+    setHint(went ? { key: ++fxKey.current, from: went.from, ghost: went.end, path: went.path, yours: true } : null);
+    setStuck(false);
+    // How par was still on, where a best way from this board is known: said without giving the move away.
+    const onWay = way?.get(boardKey(from));
+    const best = onWay?.status === "solved" && movesToPlay(level, from, onWay.steps) === level.par - from.moves ? onWay : solutions.current.get(from);
+    const lead = best?.status === "solved" && (best === onWay || best.explored > 0) && best.steps.length ? from.hatches.find((t) => t.id === best.steps[0].hatch) : undefined;
+    const mine = steps.length ? from.hatches.find((t) => t.id === steps[0].hatch) : undefined;
+    const how =
+      !lead || !mine
+        ? "Par was still on from this board."
+        : moverOf(lead) === moverOf(mine)
+          ? "Par was still on: right hatch, wrong place."
+          : moverOf(lead) === from.lastHatch
+            ? "Par was still on, by carrying on with the hatch you’d just moved."
+            : "Par was still on, starting with a different hatch.";
+    const cost = slip.cost ? ` (${slip.cost} ${slip.cost === 1 ? "move" : "moves"})` : "";
+    setNotice({ text: `Move ${slip.move} was the first to cost you${cost}: the glowing hatch went to the red outline. ${how}`, warn: false });
+    setPhase("review");
+  };
+  /** Back from the look back to the sheet for the clear it was about. */
+  const endReview = () => {
+    const was = played.current;
+    if (!was) return;
+    commit(was.states[was.states.length - 1]);
+    setHint(null);
+    clearNote();
+    setPhase("won");
+  };
+  /** Play on from the board the look back is showing. The clear that follows has had help: no star, no flame. */
+  const retry = () => {
+    const was = played.current;
+    if (!was || !slip) return;
+    history.current = was.states.slice(0, slip.at);
+    trail.current = { log: was.log.slice(0, was.marks[slip.at]), marks: was.marks.slice(0, slip.at) };
+    hinted.current = true;
+    helped.current = true;
+    retried.current = true;
+    looking.current++;
+    played.current = null;
+    const move = slip.move;
+    setSlip(null);
+    commit(was.states[slip.at]);
+    setCanUndo(history.current.length > 0);
+    setHint(null);
+    setPhase("playing");
+    setNotice({ text: `Back to before move ${move}. Par is still on from here: try it another way.`, warn: false });
+  };
+
   // Levels that introduce something show a hand making the first move, while the player hasn't touched the board.
   const demo = useDemo(level, best);
 
@@ -495,6 +603,8 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
   const standing =
     phase === "replay" || phase === "shown"
       ? `The best solution: ${level.par} ${level.par === 1 ? "move" : "moves"}.`
+      : phase === "review"
+      ? `Before move ${slip?.move ?? game.moves + 1}: par was still on from here.`
       : game.moves > limit
       ? "One egg from here. Start over to try for all three."
       : game.moves > level.par
@@ -578,7 +688,22 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
         {notice?.text ?? standing}
       </p>
 
-      {settings.hard && phase !== "replay" ? (
+      {phase === "review" ? (
+        // Looking back at a move: back to the sheet, or play on from here (not in hard mode, where there is only starting over).
+        <footer className="play__bar">
+          <button type="button" className="btn" onClick={endReview}>
+            Back
+          </button>
+          <button type="button" className="btn" onClick={restart}>
+            Start over
+          </button>
+          {!settings.hard && (
+            <button type="button" className="btn btn--straw" onClick={retry}>
+              Try from here
+            </button>
+          )}
+        </footer>
+      ) : settings.hard && phase !== "replay" ? (
         // Hard mode: no undo, no hint, no rewind. Only starting over.
         <footer className="play__bar play__bar--hard">
           <span className="play__hard">
@@ -604,7 +729,7 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
 
       {guide && <Guide level={level} onClose={() => setGuide(false)} />}
 
-      {phase !== "playing" && phase !== "replay" && (
+      {phase !== "playing" && phase !== "replay" && phase !== "review" && (
         <EndSheet
           phase={phase}
           level={level}
@@ -628,6 +753,8 @@ export function Play({ level, where, best, saveId, daily = false, late = false, 
           onNext={onNext}
           onRestart={restart}
           onWatch={watch}
+          slip={slip}
+          onReview={review}
           onLevels={onLevels}
           onWear={onWear}
         />

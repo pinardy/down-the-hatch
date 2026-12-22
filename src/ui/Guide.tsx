@@ -342,6 +342,17 @@ const PIECES: Piece[] = [
     art: <BombArt />,
     on: (l) => l.bombs.some(Boolean),
   },
+  {
+    key: "layer",
+    name: "Layered hatch",
+    what: "A band of a second colour inside its frame: there’s another hatch underneath. Fill the top one and it lifts off, leaving that one where it stood, with its own colour and room. Until then it only takes the colour on top.",
+    art: (
+      <MiniHatch cells={[[0, 0], [1, 0], [0, 1], [1, 1]]} frame="#d4543d">
+        <rect x="7.5" y="7.5" width="15" height="15" fill="none" stroke="#437fd2" strokeWidth="3" />
+      </MiniHatch>
+    ),
+    on: (l) => l.hatches.some((t) => t.next),
+  },
 ];
 
 /** The pieces that need explaining on this level (not the plain hatch and chicken). */

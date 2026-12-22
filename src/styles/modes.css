@@ -84,7 +84,7 @@
     animation: none;
   }
   .chicken--drop .chicken__art,
-  .hatch--shut {
+  .hatch--shut .hatch__body {
     animation-duration: 160ms;
   }
 }
@@ -127,7 +127,7 @@ html.calm .gate-art__bars {
   transition: none;
 }
 html.calm .chicken--drop .chicken__art,
-html.calm .hatch--shut {
+html.calm .hatch--shut .hatch__body {
   animation-duration: 160ms;
 }
 

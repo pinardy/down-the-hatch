@@ -55,6 +55,7 @@ A hatch can also take:
 | `link: "a"` | chained to the other hatch with the same tag: the two slide together, or not at all, until one shuts |
 | `mirror: "m"` | mirrored with the other hatch with the same tag: when one slides, the other slides the opposite way, or neither does (a hatch can't be chained and mirrored) |
 | `uses: 2` | tired: it can be picked up for 2 moves; going on with it is the same move |
+| `next: { color: "blue", cap: 2 }` | layered: a blue hatch with room for 2 underneath. When the top one fills it lifts off instead of leaving, and the one underneath is left where it stood. Chickens dropped on that same step are judged by the colour on top; a blade doesn't cut a hatch that slides onto it with its top still on |
 
 Some pieces are listed next to `rows`, by where they start:
 
@@ -71,7 +72,7 @@ Some pieces are listed next to `rows`, by where they start:
 
 Levels live in chapters in `src/game/levels.ts`; add a level to a chapter's list, or add a chapter to `BOOK`.
 
-The chickens must exactly fill the hatches: no colour may have more chickens than its hatches have room for, and white chickens make up the difference. With paint on the board a hatch can change colour, so then only the totals have to agree. Gates need a plate, and a plate needs a gate. `npm test` fails if a level cannot be solved or its `par` is not the true minimum, so you can write a level by hand, guess the par, and let the test tell you the real number.
+The chickens must exactly fill the hatches: no colour may have more chickens than its hatches have room for (a layered hatch counts once for each of its two colours), and white chickens make up the difference. With paint on the board a hatch can change colour, so then only the totals have to agree. Gates need a plate, and a plate needs a gate. `npm test` fails if a level cannot be solved or its `par` is not the true minimum, so you can write a level by hand, guess the par, and let the test tell you the real number.
 
 Once the par is right, run `npm run solutions`. It stores every level's best solution in `src/game/solutions.ts`, which the game uses for the first hint and for "Watch the best solution" without searching (phones short of memory search less, and can give up on the biggest boards). `npm test` fails until the stored solutions match the levels.
 
@@ -99,6 +100,7 @@ Once the par is right, run `npm run solutions`. It stores every level's best sol
 | `slick-crack`, `crate-lock`, `turn-hard`, `burrow-paint`, `skittish-slick` | one of those with an older piece, hard |
 | `funhouse` | all five of them on one board; boards where every piece matters are rare and short |
 | `asleep`, `magnet`, `blade`, `bomb` | sleeping chickens, magnets, blades, bombs: one tier for each (curate each by the replay test below) |
+| `layer` | layered hatches: one or two hatches with another colour underneath (curate by swapping the two layers, as below) |
 | `fox-mud`, `belt-fence`, `mirror-lever`, `order-stack`, `bridge-curious`, `fickle-mud` | two of the newer pieces together, hard: keep a board only if both pieces pass the test below |
 
 The search doesn't check that a piece matters. Before keeping a board, take the piece away and solve it again: if the par doesn't drop and the board can still be cleared, the piece is only decoration. Two exceptions: eggs never change the par (the solver sees inside them; they hide colours only from the player), and taking a padlock away can make a board harder to search rather than shorter, so an inconclusive answer there proves nothing either way.
@@ -107,7 +109,9 @@ Skittish chickens rarely change the par: herding a chicken into a corner and cat
 
 Tired hatches rarely matter as grown: the best solution seldom picks a hatch up more often than its limit. Tighten instead: count how often the best solution of a board picks up each hatch, set one hatch's `uses` to one fewer, and solve again. If the board is still winnable but its par went up, the limit matters.
 
-Boards with slippery floor, crates, turntables, a burrow, skittish chickens, mirrors, levers, tired hatches, the pecking order, fences, stacked chickens, mud, bridges, a fox, belts, or curious or changeable chickens are searched by the game's own rules (`solveByRules` in `src/game/solver.ts`) rather than the faster search the other pieces use, so the solver can never disagree with the game about them.
+A layered hatch can't be taken away, so test it by swapping its two layers (top colour and room for the ones underneath) and solving again: if the board clears in the same par either way round, the order of the layers decides nothing, and the board is only a hatch with two colours.
+
+Boards with slippery floor, crates, turntables, a burrow, skittish chickens, mirrors, levers, tired hatches, the pecking order, fences, stacked chickens, mud, bridges, a fox, belts, curious or changeable chickens, or layered hatches are searched by the game's own rules (`solveByRules` in `src/game/solver.ts`) rather than the faster search the other pieces use, so the solver can never disagree with the game about them.
 
 The hard tiers take about two minutes a board, so give them several minutes.
 

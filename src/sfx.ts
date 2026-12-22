@@ -227,6 +227,11 @@ export const sfx = {
     tone("square", 1400, 900, 0.05, 0.07);
     tone("square", 1100, 700, 0.06, 0.07, 0.07);
   },
+  /** The top of a layered hatch lifting off. */
+  lift() {
+    tone("triangle", 260, 520, 0.1, 0.1);
+    tone("sine", 520, 880, 0.14, 0.09, 0.08);
+  },
   /** A hatch sinking into mud. */
   squelch() {
     tone("sine", 160, 60, 0.18, 0.14);

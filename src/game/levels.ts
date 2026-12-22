@@ -5565,6 +5565,101 @@ const BOMBS: LevelDef[] = [
   },
 ];
 
+// Layered hatches: fill the one on top and it lifts off, leaving another colour underneath.
+const LAYERS: LevelDef[] = [
+  {
+    id: "under-the-lid",
+    name: "Under the lid",
+    tip: "The blue band means there’s a blue hatch underneath. Fill the red one on top and it lifts off.",
+    rows: ["rb...", ".....", "...by"],
+    hatches: [
+      { color: "red", x: 0, y: 2, cap: 1, next: { color: "blue", cap: 2 } },
+      { color: "gold", x: 4, y: 0, cap: 1 },
+    ],
+    par: 2,
+  },
+  {
+    id: "two-deep",
+    name: "Two deep",
+    rows: ["....#", "....p", "p....", "p..pp", "py.#.", "yp..."],
+    hatches: [
+      { color: "gold", x: 2, y: 1, w: 2, h: 2, cap: 1, next: { color: "plum", cap: 2 } },
+      { color: "plum", x: 4, y: 4, cap: 2 },
+      { color: "gold", x: 2, y: 3, h: 2, cap: 1, next: { color: "plum", cap: 2 } },
+      { color: "plum", x: 0, y: 0, w: 2, h: 2, cap: 1 },
+    ],
+    par: 4,
+  },
+  {
+    id: "top-first",
+    name: "Top first",
+    rows: [".yr..#", "..y...", "..#.ry", "....y.", ".....r"],
+    hatches: [
+      { color: "red", x: 0, y: 3, w: 2, h: 2, cap: 2, next: { color: "gold", cap: 2 } },
+      { color: "gold", x: 3, y: 2, cap: 1, next: { color: "red", cap: 1 } },
+      { color: "gold", x: 3, y: 0, w: 2, h: 2, cap: 1 },
+    ],
+    par: 5,
+  },
+  {
+    id: "two-storeys",
+    name: "Two storeys",
+    rows: ["y.#.#y", "......", "..ryry", "......", "....#."],
+    hatches: [
+      { color: "red", x: 0, y: 3, h: 2, cap: 1 },
+      { color: "gold", x: 1, y: 1, w: 2, cap: 2, next: { color: "red", cap: 1 } },
+      { color: "gold", x: 2, y: 3, w: 2, h: 2, cap: 1 },
+      { color: "gold", x: 1, y: 2, h: 2, cap: 1 },
+    ],
+    par: 6,
+  },
+  {
+    id: "bottom-drawer",
+    name: "Bottom drawer",
+    rows: ["..rr.", ".#.t.", ".tt#.", "....#", ".....", ".ryr."],
+    hatches: [
+      { color: "red", x: 2, y: 3, w: 2, h: 2, cap: 2, next: { color: "teal", cap: 2 } },
+      { color: "gold", x: 0, y: 4, cap: 1, next: { color: "red", cap: 2 } },
+      { color: "teal", x: 1, y: 3, h: 2, cap: 1 },
+    ],
+    par: 7,
+  },
+  {
+    id: "what-lies-beneath",
+    name: "What lies beneath",
+    rows: [".....", "..rp#", "r....", "...r.", "..rp."],
+    hatches: [
+      { color: "plum", x: 0, y: 3, w: 3, cap: 1 },
+      { color: "red", x: 1, y: 1, h: 2, cap: 2 },
+      { color: "plum", x: 0, y: 0, w: 3, cap: 1, next: { color: "red", cap: 2 } },
+    ],
+    par: 7,
+  },
+  {
+    id: "second-sitting",
+    name: "Second sitting",
+    rows: [".#...", ".....", ".y.ry", "...yy", "yrrrr"],
+    hatches: [
+      { color: "red", x: 0, y: 3, w: 2, cap: 2 },
+      { color: "gold", x: 2, y: 2, h: 2, cap: 3, next: { color: "red", cap: 2 } },
+      { color: "gold", x: 2, y: 0, w: 2, h: 2, cap: 2 },
+      { color: "red", x: 0, y: 0, h: 3, cap: 1 },
+    ],
+    par: 8,
+  },
+  {
+    id: "false-bottom",
+    name: "False bottom",
+    rows: ["##...", ".t...", ".....", "...#.", "t.bb.", "b..b."],
+    hatches: [
+      { color: "teal", x: 1, y: 2, w: 3, cap: 1, next: { color: "blue", cap: 2 } },
+      { color: "blue", x: 3, y: 1, w: 2, cap: 1 },
+      { color: "blue", x: 2, y: 0, h: 2, cap: 1, next: { color: "teal", cap: 1 } },
+    ],
+    par: 9,
+  },
+];
+
 const FOX_MUD: LevelDef[] = [
   {
     id: "bog-standard-fox",
@@ -6248,6 +6343,7 @@ const BOOK: { name: string; difficulty: Difficulty; blurb: string; levels: Level
   { name: "Animal magnetism", difficulty: "Medium", blurb: "A magnet pulls every hatch in line with it one square closer, each move.", levels: MAGNETS },
   { name: "Cutting edge", difficulty: "Medium", blurb: "Slide a two-square hatch across a blade and it splits into two small ones.", levels: BLADES },
   { name: "Short fuse", difficulty: "Medium", blurb: "Slide onto a bomb and it blows the hay bales around it away.", levels: BOMBS },
+  { name: "Second helpings", difficulty: "Medium", blurb: "A hatch with another underneath: fill the top one and it lifts off, leaving a new colour where it stood.", levels: LAYERS },
   { name: "The whole flock", difficulty: "Hard", blurb: "Bends, ice, padlocks and eggs, all at once.", levels: FLOCK },
   { name: "Free range", difficulty: "Hard", blurb: "No tricks. Plain hatches, crowded yards, and a long way round.", levels: RANGE },
   { name: "Bent double", difficulty: "Hard", blurb: "More corners than floor. Every turn has to be planned.", levels: TWISTS },

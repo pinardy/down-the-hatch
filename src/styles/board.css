@@ -115,6 +115,11 @@
   --dl: 1;
   --lip-h: 3px;
   --drop-h: 3px;
+  /* The band of a second colour round the pit of a layered hatch: none unless it is one. */
+  --bt: var(--band, 0px);
+  --br: var(--band, 0px);
+  --bb: var(--band, 0px);
+  --bl: var(--band, 0px);
   /* Shade under the top lip only, so joined squares show no seam. */
   --pit-shade: linear-gradient(to bottom, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) calc(var(--cell) * 0.12));
   position: absolute;
@@ -130,6 +135,7 @@
 .piece--up {
   --gt: 0px;
   --it: 0px;
+  --bt: 0px;
   --ul: 0;
   --ur: 0;
   --lip-h: 0px;
@@ -138,12 +144,14 @@
 .piece--right {
   --gr: 0px;
   --ir: 0px;
+  --br: 0px;
   --ur: 0;
   --dr: 0;
 }
 .piece--down {
   --gb: 0px;
   --ib: 0px;
+  --bb: 0px;
   --dr: 0;
   --dl: 0;
   --drop-h: 0px;
@@ -151,6 +159,7 @@
 .piece--left {
   --gl: 0px;
   --il: 0px;
+  --bl: 0px;
   --ul: 0;
   --dl: 0;
 }
@@ -308,9 +317,54 @@
   clip-path: polygon(0 0, 50% 85%, 100% 0);
 }
 
+/* Layered: the hatch underneath shows as a band of its own colour inside the frame, round the
+   pit, with its mark and room under the count. */
+.hatch__body--layered .piece {
+  --band: calc(var(--cell) * 0.075);
+}
+.hatch__body--layered .piece__pit {
+  border-style: solid;
+  border-color: var(--under);
+  border-width: var(--bt) var(--br) var(--bb) var(--bl);
+  transition: border-color 200ms;
+}
+/* Where the hatch bends, the band goes round the inside corner too: a rim on the corner piece,
+   cut off on the two sides that face the frame. */
+.hatch__body--layered .piece__nub {
+  box-shadow: 0 0 0 var(--band) var(--under);
+}
+.hatch__body--layered .piece__nub--ul {
+  clip-path: inset(0 calc(var(--band) * -1) calc(var(--band) * -1) 0);
+}
+.hatch__body--layered .piece__nub--ur {
+  clip-path: inset(0 0 calc(var(--band) * -1) calc(var(--band) * -1));
+}
+.hatch__body--layered .piece__nub--dl {
+  clip-path: inset(calc(var(--band) * -1) calc(var(--band) * -1) 0 0);
+}
+.hatch__body--layered .piece__nub--dr {
+  clip-path: inset(calc(var(--band) * -1) 0 0 calc(var(--band) * -1));
+}
+.hatch__body--layered .hatch__count {
+  font-size: calc(var(--cell) * 0.3);
+}
+.hatch__under {
+  padding: calc(var(--cell) * 0.015) calc(var(--cell) * 0.05);
+  border-radius: 99px;
+  background: rgba(255, 246, 227, 0.16);
+  font-size: calc(var(--cell) * 0.2);
+}
+.hatch__under .hold-art {
+  width: calc(var(--cell) * 0.19);
+  height: calc(var(--cell) * 0.19);
+}
+
 /* A full hatch: the lid slams, then the whole thing sinks away. */
 .hatch--shut {
   pointer-events: none;
+}
+/* On the body, not the hatch: the hatch is put in its place by a transform, and scaling that would move it. */
+.hatch--shut .hatch__body {
   animation: sink 380ms ease-in forwards;
 }
 .hatch--shut .piece__pit {
@@ -321,6 +375,27 @@
 }
 .hatch--shut .hatch__count {
   visibility: hidden;
+}
+/* The top of a layered hatch, full: it lifts off and is gone, and the one underneath stays. */
+.hatch--lift {
+  z-index: 4;
+}
+.hatch--lift .hatch__body {
+  animation: lift 420ms ease-out forwards;
+}
+.hatch--lift .hatch__label {
+  visibility: hidden;
+}
+@keyframes lift {
+  0% {
+    scale: 1;
+    opacity: 0.95;
+  }
+  100% {
+    scale: 1.3;
+    translate: 0 calc(var(--cell) * -0.35);
+    opacity: 0;
+  }
 }
 @keyframes sink {
   0% {
@@ -516,6 +591,14 @@
   border-radius: 50%;
   background: var(--straw);
   box-shadow: 0 0 0 2px var(--ink);
+}
+/* Looking back at a move of the player's own that cost something: the same marks, in brick red. */
+.hint-ghost--yours {
+  background: rgba(217, 97, 74, 0.4);
+  box-shadow: inset 0 0 0 2px rgba(217, 97, 74, 0.95);
+}
+.hint-dot--yours::after {
+  background: #e8836c;
 }
 /* The hinted hatch walking its way, square by square. */
 .hint-runner {
